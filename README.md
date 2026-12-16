@@ -2,9 +2,9 @@
 
 Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 
-**当前方案：最新 Pearl 分支源码 + 本仓库配置 + Ubuntu 默认 Clang/LLVM，同次构建官方 Xaga initramfs 并封装 boot/vendor_boot。** 历史产物的版本、大小、hash、Android 头字段和工具链版本，不作为新构建的固定前提。
+**当前方案：我们的 Pearl 7.3 分支源码（含源码内配置）+ Ubuntu 默认 Clang/LLVM，同次构建官方 Xaga initramfs 并封装 boot/vendor_boot。** 历史产物的版本、大小、hash、Android 头字段和工具链版本，不作为新构建的固定前提。
 
-项目的试错、rootfs 尝试和方案变化放在 [hittory.md](hittory.md)，本页只说明现在怎么使用。
+项目的试错、rootfs 尝试和方案变化放在 [history.md](history.md)，本页只说明现在怎么使用。
 
 ## 1. 构建内核
 
@@ -12,7 +12,6 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 
 修改并提交以下内容到 `main` 也会触发构建：
 
-- [configs/pearl.config](configs/pearl.config)：实际使用的内核配置。
 - [scripts/build-kernel.sh](scripts/build-kernel.sh)：构建脚本。
 - [scripts/pack-boot.py](scripts/pack-boot.py)：按 stock 模板封装启动镜像。
 - [stock](stock)：原厂 boot/vendor_boot 模板。
@@ -20,9 +19,9 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 
 | 项目 | 当前做法 |
 |---|---|
-| 源码 | 每次浅克隆 [MT6895-Mainline/linux 的 Pearl 分支](https://github.com/MT6895-Mainline/linux/tree/7.2-mt6895-xiaomi-pearl)最新 HEAD，不锁定某个内核 commit |
+| 源码 | 每次浅克隆 [cailuoli520/linux 的 7.3-mt6895-xiaomi-pearl 分支](https://github.com/cailuoli520/linux/tree/7.3-mt6895-xiaomi-pearl)最新 HEAD，不锁定某个内核 commit |
 | initramfs | 每次浅克隆 [MT6895-Mainline/initramfs 的 xaga-mt6895 分支](https://github.com/MT6895-Mainline/initramfs/tree/xaga-mt6895)最新 HEAD，使用官方 Makefile，不附加本地补丁 |
-| 配置 | 只复制本仓库配置；Magma 是初始来源，运行时不再下载覆盖 |
+| 配置 | 使用源码内 `arch/arm64/configs/pearl.config`，在 `defconfig` 上合并后 `olddefconfig`；本仓库不再保存或覆盖内核配置 |
 | Runner | GitHub 托管 `ubuntu-26.04-arm`，原生 ARM64 |
 | 工具链 | Ubuntu 默认无版本号 `clang llvm lld`，不固定 Clang 版本 |
 | 编译 | `-j4`，先构建官方 initramfs，再在独立 in-tree 目录构建 Pearl 内核、DTB 和同次模块 |
@@ -32,7 +31,7 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 
 不附加逐模块解析、二次解压、远端摘要复核等验收脚本，也不在本机 WSL 构建。
 
-配置最初导入自 Magma，来源记录见 [configs/magma-import.json](configs/magma-import.json)。以后直接修改仓库中的配置即可；额外 Magma 源码补丁为 0。
+内核配置随源码维护；构建仓库只负责拉取源码、构建和封装，不再携带历史 Magma 配置或运行时替换配置。
 
 ## 2. 版本与产物
 
@@ -42,7 +41,7 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 <内核基础版本>-<内核 commit 前12位>
 ```
 
-例如 `7.2.10-904c3ce0833d`，仅是一次实际构建的示例，不固定后续源码版本。
+例如 `7.3.6-<内核 commit 前12位>`，仅表示版本格式，不固定后续源码版本。
 
 脚本设置对应的 `CONFIG_LOCALVERSION`，关闭 `CONFIG_LOCALVERSION_AUTO`，并显式传入空 `LOCALVERSION=`，避免旧的 `++` 后缀。模块目录和归档使用同一个版本名。
 
@@ -107,7 +106,7 @@ Actions 每次从 [官方 initramfs 仓库的 `xaga-mt6895` 分支](https://gith
 
 内核和 initramfs 各自的实际 commit 记录在同一 Release 的 `build-info.txt`。该 initramfs 保留上游 Xaga 的分区、固件和启动默认行为；**构建成功不等于已经在 Pearl 实机验证**，本流程不刷写手机。
 
-**使用边界：当前上游启动代码会尝试清零 EXPDB 分区的前 4 字节，默认路径为 `/dev/sdc11`。这里原样保留该行为，不改写 Pearl 的分区映射，生成 Android 格式的 boot/vendor_boot 不代表已完成 Pearl 实机适配。**
+**使用边界：当前 Xaga initramfs 启动代码会尝试清零 EXPDB 分区的前 4 字节，默认路径为 `/dev/sdc11`。这里原样保留该行为，不改写 Pearl 的分区映射，生成 Android 格式的 boot/vendor_boot 不代表已完成 Pearl 实机适配。**
 
 此前手工封装 boot/vendor_boot 使用的 Pearl 定制 CINIT ramdisk 是另一套输入，其 `/etc/mt6895-rootfs` 识别和双 USB 行为不会被本次代码改动替换。
 
@@ -123,7 +122,7 @@ Actions 每次从 [官方 initramfs 仓库的 `xaga-mt6895` 分支](https://gith
 
 USB 方案会编译新的小型 CINIT/helper，并以既有 ramdisk 作为固件/CPIO 基础重新封装；启动失败保留救援，成功后接续 rootfs 的普通账户登录。完整说明与资源见 [skill 目录](.agents/skills/pearl-rootfs)。
 
-既有 Arch Linux ARM、Omarchy Mobile 和 Nura + Phosh 的尝试、完成情况与遗留问题，见 [项目历程](hittory.md)。历史系统跑通的功能不自动算作新内核、新 rootfs 的实机结果。
+既有 Arch Linux ARM、Omarchy Mobile 和 Nura + Phosh 的尝试、完成情况与遗留问题，见 [项目历程](history.md)。历史系统跑通的功能不自动算作新内核、新 rootfs 的实机结果。
 
 ---
 

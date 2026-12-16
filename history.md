@@ -160,13 +160,13 @@ Session started true
 
 用户重新确定了更简单的目标：
 
-1. 初始 Magma 配置放进本仓库，以后直接修改仓库文件。
+1. 初始 Magma 配置放进本仓库，以后直接修改仓库文件（该做法已在后续精简中移除）。
 2. 每次构建都克隆最新 Pearl 分支，不锁内核 commit。
 3. 使用 Ubuntu 26 ARM64 Runner 与 Ubuntu 默认 Clang/LLVM，不固定工具链版本。
 4. 内核名称只保留基础版本和 commit。
 5. 构建成功后自动发布 Release。
 
-实现落在 [构建脚本](scripts/build-kernel.sh)和[工作流](.github/workflows/build-kernel.yml)。[本仓库配置](configs/pearl.config)以后不被运行时外部下载覆盖，初始来源放在 [导入记录](configs/magma-import.json)。
+实现落在 [构建脚本](scripts/build-kernel.sh)和[工作流](.github/workflows/build-kernel.yml)。当时仓库内置的 `configs/pearl.config` 不再被运行时外部下载覆盖，初始来源记录在 `configs/magma-import.json`（该配置目录已在后续精简中移除）。
 
 ### 去掉做重了的检验
 
@@ -178,6 +178,8 @@ Session started true
 clone 最新源码 → 复制仓库配置 → make → modules_install
 → 打包同次模块 → gh release create
 ```
+
+这是当时的流程；现在改为直接使用内核源码内的配置。
 
 脚本保留 `set -euo pipefail`：正常构建、下载或打包命令报错就停止，不再把通用二进制检验叠进受控编译流程。
 
@@ -217,9 +219,18 @@ pearl-boot-vendor-7.2.10-904c3ce0833d.zip
 
 - 当前使用说明只写最新流程，历史样本细节放在本文件。
 - 取最新 Pearl 分支；“最新”不等于其他机型分支或 Linux 通用主线。
-- 配置由本仓库管理，Magma 只保留初始来源。
+- 配置由内核源码维护（`arch/arm64/configs/pearl.config`）；本仓库不再保存或替换 config。
 - 内核和模块使用同次构建；版本保持简短明确。
 - stock 原件留作输入，封装结果单独生成，参数跟随实际模板。
 - 把内核、initramfs、rootfs 的职责分开，不把未接入的流程写成已经自动完成。
 - 构建失败就停止并看错误日志，不再添加那套过度验收。
 - 新产物生成、文件交付、设备实际刷入、实体屏幕运行分别记录，不用旧成果替新组合下结论。
+
+## 十一、2026-12-16：精简构建仓库，配置回归内核源码
+
+内核开发线已切换到 `cailuoli520/linux` 的 `7.3-mt6895-xiaomi-pearl` 分支（基于 Xaga 7.3）。构建仓库同步精简：
+
+- 删除仓库内置的 `configs/`（`pearl.config`、`magma-import.json`、`configs/README.md`），不再保留 Magma 配置导入和配置替换的历史遗留。
+- 构建脚本改为浅克隆 `cailuoli520/linux` 的 `7.3-mt6895-xiaomi-pearl`，先执行 `make defconfig`，再合并源码内的 `arch/arm64/configs/pearl.config`，随后设置 CI 管理的 `LOCALVERSION` 并执行 `olddefconfig`。
+- 工作流不再监听 `configs/**`；触发构建只需修改脚本、封装或 stock 模板，或手动 Run workflow。
+- 构建仓库仍只负责拉取源码、构建内核/DTB/模块、构建官方 Xaga initramfs 和封装 boot/vendor_boot。

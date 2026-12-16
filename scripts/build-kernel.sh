@@ -9,6 +9,8 @@ MKBOOTIMG_SOURCE="$ROOT/.work/mkbootimg"
 AVB_SOURCE="$ROOT/.work/avb"
 STAGING="$ROOT/.work/modules"
 OUT="$ROOT/out"
+KERNEL_REPO="https://github.com/cailuoli520/linux.git"
+KERNEL_BRANCH="7.3-mt6895-xiaomi-pearl"
 
 export PATH="/usr/bin:/bin:$PATH"
 export ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION=''
@@ -22,14 +24,15 @@ make -C "$INITRAMFS_SOURCE" clean
 make -C "$INITRAMFS_SOURCE" -j"$JOBS" CC="clang --target=aarch64-linux-gnu -fuse-ld=lld"
 cp "$INITRAMFS_SOURCE/initramfs.cpio.lz4" "$OUT/"
 
-git clone --depth=1 --single-branch --branch 7.2-mt6895-xiaomi-pearl \
-  https://github.com/MT6895-Mainline/linux.git "$SOURCE"
+git clone --depth=1 --single-branch --branch "$KERNEL_BRANCH" \
+  "$KERNEL_REPO" "$SOURCE"
 COMMIT=$(git -C "$SOURCE" rev-parse HEAD)
 SHORT=${COMMIT:0:12}
 
-# Only this repository's config; no runtime Magma download or source patches.
-cp "$ROOT/configs/pearl.config" "$SOURCE/.config"
 cd "$SOURCE"
+# Config lives in the kernel source; merge its Pearl fragment on top of defconfig.
+make LLVM=1 LLVM_IAS=1 ARCH=arm64 defconfig
+scripts/kconfig/merge_config.sh -m .config arch/arm64/configs/pearl.config
 ./scripts/config --file .config --set-str LOCALVERSION "-$SHORT" --disable LOCALVERSION_AUTO
 make LLVM=1 LLVM_IAS=1 ARCH=arm64 LOCALVERSION= olddefconfig
 make LLVM=1 LLVM_IAS=1 ARCH=arm64 LOCALVERSION= -j"$JOBS" Image.gz dtbs modules
@@ -58,13 +61,13 @@ python3 "$ROOT/scripts/pack-boot.py" \
 
 {
   printf 'Kernel: %s\nKernel commit: %s\n' "$RELEASE" "$COMMIT"
-  printf 'Source: MT6895-Mainline/linux branch 7.2-mt6895-xiaomi-pearl\n'
+  printf 'Source: %s branch %s\n' "$KERNEL_REPO" "$KERNEL_BRANCH"
   printf 'Initramfs source: MT6895-Mainline/initramfs branch xaga-mt6895\n'
   printf 'Initramfs commit: %s\n' "$INITRAMFS_COMMIT"
   printf 'Initramfs: official newc cpio + legacy LZ4; no source patches\n'
   printf 'Boot images: stock templates + same-build Image.gz/initramfs; AVB NONE footer\n'
   printf 'Packaging tools: AOSP mkbootimg and avbtool; no extra artifact verification\n'
-  printf 'Config: this repository configs/pearl.config\n'
+  printf 'Config: kernel source arch/arm64/configs/pearl.config (merged on defconfig)\n'
   printf 'Runner: Ubuntu 26.04 ARM64; default Ubuntu clang/LLVM\n'
   clang --version
   ld.lld --version
