@@ -65,7 +65,7 @@ python3 "$ROOT/scripts/pack-boot.py" \
   printf 'Source: %s branch %s\n' "$KERNEL_REPO" "$KERNEL_BRANCH"
   printf 'Initramfs source: MT6895-Mainline/initramfs branch xaga-mt6895\n'
   printf 'Initramfs commit: %s\n' "$INITRAMFS_COMMIT"
-  printf 'Initramfs: official newc cpio + legacy LZ4; local patch: mount BOOT_PARTITION as f2fs (ext4 fallback)\n'
+  printf 'Initramfs: official newc cpio + legacy LZ4; local patch: mount BOOT_PARTITION as f2fs\n'
   printf 'Boot images: stock templates + same-build Image.gz/initramfs; AVB NONE footer\n'
   printf 'Packaging tools: AOSP mkbootimg and avbtool; no extra artifact verification\n'
   printf 'Config: kernel source arch/arm64/configs/pearl.config (merged on defconfig)\n'

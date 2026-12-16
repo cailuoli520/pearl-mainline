@@ -22,7 +22,7 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 | 项目 | 当前做法 |
 |---|---|
 | 源码 | 每次浅克隆 [cailuoli520/linux 的 7.3-mt6895-xiaomi-pearl 分支](https://github.com/cailuoli520/linux/tree/7.3-mt6895-xiaomi-pearl)最新 HEAD，不锁定某个内核 commit |
-| initramfs | 每次浅克隆 [MT6895-Mainline/initramfs 的 xaga-mt6895 分支](https://github.com/MT6895-Mainline/initramfs/tree/xaga-mt6895)最新 HEAD，使用官方 Makefile，仅应用 `patch-initramfs.py` 让 BOOT_PARTITION 先按 F2FS 挂载、失败回退 ext4 |
+| initramfs | 每次浅克隆 [MT6895-Mainline/initramfs 的 xaga-mt6895 分支](https://github.com/MT6895-Mainline/initramfs/tree/xaga-mt6895)最新 HEAD，使用官方 Makefile，仅应用 `patch-initramfs.py` 把 BOOT_PARTITION 挂载改为 F2FS |
 | 配置 | 使用源码内 `arch/arm64/configs/pearl.config`，在 `defconfig` 上合并后 `olddefconfig`；本仓库不再保存或覆盖内核配置 |
 | Runner | GitHub 托管 `ubuntu-26.04-arm`，原生 ARM64 |
 | 工具链 | Ubuntu 默认无版本号 `clang llvm lld`，不固定 Clang 版本 |
@@ -110,7 +110,7 @@ Android 版本、补丁日期、地址、盐、props、rollback 与逻辑分区�
 
 Actions 每次从 [官方 initramfs 仓库的 `xaga-mt6895` 分支](https://github.com/MT6895-Mainline/initramfs/tree/xaga-mt6895)克隆最新源码，执行上游 `make clean` 和 `make`，生成 **newc cpio + legacy LZ4** 格式的 `initramfs.cpio.lz4`。编译复用现有 Ubuntu Clang/LLD，通过 Makefile 的 `CC` 参数指定 AArch64 目标。
 
-克隆后仅应用 [patch-initramfs.py](scripts/patch-initramfs.py)：把 `BOOT_PARTITION` 的挂载从写死 ext4 改为先尝试 `f2fs`、失败再回退 `ext4`（兼容旧 ext4 rootfs），不套用历史 Pearl CINIT/双 USB 补丁。内核和 initramfs 各自的实际 commit 记录在同一 Release 的 `build-info.txt`。该 initramfs 保留上游 Xaga 的分区、固件和启动默认行为；**构建成功不等于已经在 Pearl 实机验证**，本流程不刷写手机。
+克隆后仅应用 [patch-initramfs.py](scripts/patch-initramfs.py)：把 `BOOT_PARTITION` 的挂载从写死 ext4 改为 `f2fs`（内核内置 F2FS，rootfs 固定为 F2FS，不做 ext4 回退），不套用历史 Pearl CINIT/双 USB 补丁。内核和 initramfs 各自的实际 commit 记录在同一 Release 的 `build-info.txt`。该 initramfs 保留上游 Xaga 的分区、固件和启动默认行为；**构建成功不等于已经在 Pearl 实机验证**，本流程不刷写手机。
 
 **使用边界：当前 Xaga initramfs 启动代码会尝试清零 EXPDB 分区的前 4 字节，默认路径为 `/dev/sdc11`。这里原样保留该行为，不改写 Pearl 的分区映射，生成 Android 格式的 boot/vendor_boot 不代表已完成 Pearl 实机适配。**
 
@@ -125,7 +125,7 @@ Droidspaces Arch rootfs (默认 Arch-Minimal-Kernel-5.10-and-up，按 rootfs.jso
   + 本次 Release 的 modules-<release>.tar.zst（解到 /usr/lib/modules/<release> 并 depmod）
   + rootfs-overlay（首启机器 ID/SSH host key、sysctl）
   + 默认账户、fstab、hostname 等 boot 配置
-  → mkfs.f2fs + loop 挂载拷贝（无 f2fs 内核模块时回退 sload.f2fs）→ Android sparse → .gz
+  → mkfs.f2fs + sload.f2fs 填充 → Android sparse → .gz
   → rootfs-pearl-arch-minimal-f2fs-<release>.sparse.img (+ .gz)
 ```
 
@@ -134,7 +134,7 @@ Droidspaces Arch rootfs (默认 Arch-Minimal-Kernel-5.10-and-up，按 rootfs.jso
 - rootfs 使用 F2FS，label `archpearl`，fstab 以 `LABEL=archpearl / f2fs defaults,noatime,errors=remount-ro` 挂载；首启 `mt6895-firstboot.service` 只生成新的 machine-id / SSH host key。
 - **F2FS 不能在线扩容**（内核的 `F2FS_IOC_RESIZE_FS` 只支持缩小，`resize.f2fs` 也拒绝已挂载设备），所以镜像固定为 `rootfs_size`（默认 8G），刷入更大的 userdata 分区后不会自动扩展；要更大空间请在构建时填 `rootfs_size`，或离线用 `resize.f2fs` 扩容（需先卸载该分区）。
 - 默认不内置厂商固件（Droidspaces rootfs 不含）；启动时官方 Xaga initramfs 会把自带固件和 nvdata 里的 WIFI/BT 数据复制进 rootfs。本地需要预置固件时可用 `ROOTFS_FIRMWARE=/path`。
-- 本地运行（需 root）：`sudo env ROOTFS_VARIANT=arch-minimal bash scripts/pack-rootfs.sh`（可在 `out/kernel.release` 和 `out/modules-<release>.tar.zst` 已存在时单独重打）；`ROOTFS_TARBALL=/path/to/rootfs.tar.xz` 可改用本地 tarball。
+- 本地运行（需 root、`f2fs-tools`、`pigz`）：`sudo env ROOTFS_VARIANT=arch-minimal bash scripts/pack-rootfs.sh`（可在 `out/kernel.release` 和 `out/modules-<release>.tar.zst` 已存在时单独重打）；`ROOTFS_TARBALL=/path/to/rootfs.tar.xz` 可改用本地 tarball。
 - 刷写：解压 `.sparse.img.gz` 后 `fastboot flash userdata rootfs-pearl-arch-minimal-f2fs-<release>.sparse.img`（会清空 userdata 数据）。
 
 旧的 rootfs 仍可独立制作并放入设备根分区。

@@ -166,32 +166,12 @@ ln -sfn /dev/null "$ROOTFS_DIR/etc/systemd/system/systemd-firstboot.service"
 
 USED_MB="$(du -sm "$ROOTFS_DIR" | cut -f1)"
 command -v mkfs.f2fs >/dev/null 2>&1 || die "missing mkfs.f2fs (install f2fs-tools)"
+command -v sload.f2fs >/dev/null 2>&1 || die "missing sload.f2fs (install f2fs-tools)"
 IMG_SIZE="${ROOTFS_SIZE:-8G}"
 log "create f2fs image ($IMG_SIZE, used ${USED_MB} MiB, label $ROOTFS_LABEL)"
 truncate -s "$IMG_SIZE" "$RAW"
 mkfs.f2fs -q -f -l "$ROOTFS_LABEL" "$RAW" || die "mkfs.f2fs failed"
-MNT="$WORK/mnt"
-mkdir -p "$MNT"
-populated=0
-if modprobe f2fs 2>/dev/null || [ -d /sys/module/f2fs ]; then
-  if mount -o loop -t f2fs "$RAW" "$MNT" 2>/dev/null; then
-    if cp -a "$ROOTFS_DIR/." "$MNT/"; then
-      sync
-      umount "$MNT" || die "cannot unmount f2fs image"
-      populated=1
-      echo "populated f2fs image via loop mount (xattrs preserved)"
-    else
-      umount "$MNT" || true
-      die "failed to copy rootfs into f2fs image"
-    fi
-  fi
-fi
-if [ "$populated" = 0 ]; then
-  command -v sload.f2fs >/dev/null 2>&1 || die "loop mount unavailable and sload.f2fs missing"
-  echo "host f2fs mount unavailable; populating with sload.f2fs (xattrs not preserved)"
-  sload.f2fs -f -P "$ROOTFS_DIR" "$RAW" || die "sload.f2fs failed"
-fi
-rmdir "$MNT" 2>/dev/null || true
+sload.f2fs -f "$ROOTFS_DIR" -P "$RAW" || die "sload.f2fs failed"
 
 STUB="rootfs-pearl-$SLUG-f2fs-$KERNEL_RELEASE"
 SPARSE="$OUT/$STUB.sparse.img"
