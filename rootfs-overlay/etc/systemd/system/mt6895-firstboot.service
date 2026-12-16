@@ -1,5 +1,5 @@
 [Unit]
-Description=MT6895-Mainline first boot setup (resize rootfs, fresh identity)
+Description=Initialize the MT6895 machine ID and SSH host keys
 DefaultDependencies=no
 After=systemd-remount-fs.service local-fs.target
 Before=sysinit.target shutdown.target

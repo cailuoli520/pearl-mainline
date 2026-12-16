@@ -16,11 +16,18 @@ export PATH="/usr/bin:/bin:$PATH"
 export ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION=''
 mkdir -p "$ROOT/.work" "$OUT"
 
-# Build the official Xaga ramdisk; patch only the boot mount to try F2FS then ext4.
+# Grow the Pearl F2FS image before the first userdata mount.
 git clone --depth=1 --single-branch --branch xaga-mt6895 \
   https://github.com/MT6895-Mainline/initramfs.git "$INITRAMFS_SOURCE"
 INITRAMFS_COMMIT=$(git -C "$INITRAMFS_SOURCE" rev-parse HEAD)
 python3 "$ROOT/scripts/patch-initramfs.py" "$INITRAMFS_SOURCE/init.c"
+# The native ARM64 runner provides resize.f2fs, its ELF loader and shared libraries.
+RESIZE=$(command -v resize.f2fs)
+install -Dm755 "$RESIZE" "$INITRAMFS_SOURCE/root/bin/resize.f2fs"
+ldd "$RESIZE" | awk '$1 ~ /^\// {print $1} $2 == "=>" && $3 ~ /^\// {print $3}' |
+  while read -r lib; do
+    install -Dm755 "$lib" "$INITRAMFS_SOURCE/root$lib"
+  done
 make -C "$INITRAMFS_SOURCE" clean
 make -C "$INITRAMFS_SOURCE" -j"$JOBS" CC="clang --target=aarch64-linux-gnu -fuse-ld=lld"
 cp "$INITRAMFS_SOURCE/initramfs.cpio.lz4" "$OUT/"
@@ -65,7 +72,7 @@ python3 "$ROOT/scripts/pack-boot.py" \
   printf 'Source: %s branch %s\n' "$KERNEL_REPO" "$KERNEL_BRANCH"
   printf 'Initramfs source: MT6895-Mainline/initramfs branch xaga-mt6895\n'
   printf 'Initramfs commit: %s\n' "$INITRAMFS_COMMIT"
-  printf 'Initramfs: official newc cpio + legacy LZ4; local patch: mount BOOT_PARTITION as f2fs\n'
+  printf 'Initramfs: Xaga newc cpio + legacy LZ4, grow Pearl F2FS to userdata size before mounting\n'
   printf 'Boot images: stock templates + same-build Image.gz/initramfs; AVB NONE footer\n'
   printf 'Packaging tools: AOSP mkbootimg and avbtool; no extra artifact verification\n'
   printf 'Config: kernel source arch/arm64/configs/pearl.config (merged on defconfig)\n'

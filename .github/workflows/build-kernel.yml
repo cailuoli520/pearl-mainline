@@ -14,7 +14,7 @@ on:
           - none
         default: arch-minimal
       rootfs_size:
-        description: "F2FS rootfs image size (e.g. 16G; empty = 8G)"
+        description: "Initial F2FS size (default 8G), grows to fill userdata at boot"
         type: string
         default: ""
   push:

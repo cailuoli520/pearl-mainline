@@ -4,7 +4,7 @@
 #
 # Environment:
 #   ROOTFS_VARIANT=arch-minimal|arch-base|arch-bspwm|Droidspaces-file-name
-#   ROOTFS_SIZE=8G                 F2FS image size (default 8G; F2FS cannot grow online)
+#   ROOTFS_SIZE=8G                 initial F2FS image size before initramfs grows it
 #   ROOTFS_LABEL=archpearl         F2FS label / fstab root label
 #   ROOTFS_USER=mobian             default login account (empty: do not create)
 #   ROOTFS_PASSWORD=1234           default login password (chpasswd-style SHA-512)
@@ -214,15 +214,15 @@ Kernel release: $KERNEL_RELEASE
 Modules: /usr/lib/modules/$KERNEL_RELEASE
 Filesystem: f2fs
 F2FS label: $ROOTFS_LABEL
-Image size: $IMG_SIZE
+Initial image size: $IMG_SIZE
 Default user: ${ROOTFS_USER:-<none>}
 Image: $SPARSE_NAME ($SPARSE_HUMAN)
 Compressed: $GZ_NAME ($GZ_HUMAN)
-Resize: F2FS cannot resize online; image is fixed at $IMG_SIZE (use resize.f2fs offline to grow)
+Resize: paired initramfs grows archpearl to fill userdata before mounting
 EOF
 cat "$OUT/rootfs-info.txt"
 if [ -f "$OUT/build-info.txt" ]; then
-  printf 'Rootfs: Droidspaces %s (%s), %s variant; f2fs %s; same-build modules %s; default user %s\n' \
+  printf 'Rootfs: Droidspaces %s (%s), %s variant; F2FS %s initially, grows to fill userdata; same-build modules %s; default user %s\n' \
     "$DS_NAME" "$DS_VERSION" "$ROOTFS_VARIANT" "$IMG_SIZE" "$KERNEL_RELEASE" "${ROOTFS_USER:-none}" \
     >> "$OUT/build-info.txt"
 fi
