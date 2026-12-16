@@ -10,7 +10,6 @@ AVB_SOURCE="$ROOT/.work/avb"
 STAGING="$ROOT/.work/modules"
 OUT="$ROOT/out"
 KERNEL_REPO="https://github.com/cailuoli520/linux.git"
-KERNEL_BRANCH="7.3-mt6895-xiaomi-pearl-v2"
 
 export PATH="/usr/bin:/bin:$PATH"
 export ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION=''
@@ -32,8 +31,8 @@ make -C "$INITRAMFS_SOURCE" clean
 make -C "$INITRAMFS_SOURCE" -j"$JOBS" CC="clang --target=aarch64-linux-gnu -fuse-ld=lld"
 cp "$INITRAMFS_SOURCE/initramfs.cpio.lz4" "$OUT/"
 
-git clone --depth=1 --single-branch --branch "$KERNEL_BRANCH" \
-  "$KERNEL_REPO" "$SOURCE"
+git clone --depth=1 --single-branch "$KERNEL_REPO" "$SOURCE"
+KERNEL_BRANCH=$(git -C "$SOURCE" branch --show-current)
 COMMIT=$(git -C "$SOURCE" rev-parse HEAD)
 SHORT=${COMMIT:0:12}
 

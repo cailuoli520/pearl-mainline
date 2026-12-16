@@ -21,7 +21,7 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 
 | 项目 | 当前做法 |
 |---|---|
-| 源码 | 每次浅克隆 [Pearl 7.3 v2 分支](https://github.com/cailuoli520/linux/tree/7.3-mt6895-xiaomi-pearl-v2)最新 HEAD |
+| 源码 | 每次浅克隆 [Pearl 内核仓库](https://github.com/cailuoli520/linux) 的默认分支，在发布信息中记录实际分支名和提交号 |
 | initramfs | 使用 [Xaga 上游](https://github.com/MT6895-Mainline/initramfs/tree/xaga-mt6895) 最新源码及其 Makefile，在挂载前自动扩容 Pearl 的 F2FS 根文件系统 |
 | 配置 | 在内核源码中依次合并 `arm64 defconfig`、`xaga.config` 和 `pearl.config`，再执行 `olddefconfig` |
 | Runner | GitHub 托管 `ubuntu-26.04-arm`，原生 ARM64 |
@@ -34,7 +34,7 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 
 不附加逐模块解析、二次解压、远端摘要复核等验收脚本，也不在本机 WSL 构建。
 
-Pearl v2 从 [Xaga 7.3 的 b4570b9b](https://github.com/MT6895-Mainline/linux/commit/b4570b9b063b10ecbc1c9337fde5786a676d7f4b) 派生。共用配置和设备树直接引用同一份内核源码中的 Xaga 文件，Pearl 只补充板级差异。手动编译时也要按这个顺序合并。
+Pearl 的上游是 [MT6895-Mainline 的 Xaga 7.3 分支](https://github.com/MT6895-Mainline/linux/tree/7.3-mt6895-xiaomi-xaga)。开发时把上游更新合入个人仓库的 Pearl 分支，Actions 从该分支构建。共用配置和设备树直接引用同一份内核源码中的 Xaga 文件，Pearl 只补充板级差异。手动编译时请按以下顺序合并。
 
 ```bash
 make ARCH=arm64 LLVM=1 defconfig
