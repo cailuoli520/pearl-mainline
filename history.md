@@ -234,3 +234,14 @@ pearl-boot-vendor-7.2.10-904c3ce0833d.zip
 - 构建脚本改为浅克隆 `cailuoli520/linux` 的 `7.3-mt6895-xiaomi-pearl`，先执行 `make defconfig`，再合并源码内的 `arch/arm64/configs/pearl.config`，随后设置 CI 管理的 `LOCALVERSION` 并执行 `olddefconfig`。
 - 工作流不再监听 `configs/**`；触发构建只需修改脚本、封装或 stock 模板，或手动 Run workflow。
 - 构建仓库仍只负责拉取源码、构建内核/DTB/模块、构建官方 Xaga initramfs 和封装 boot/vendor_boot。
+
+## 十二、2026-12-16：用 Droidspaces Arch rootfs 二次打包 rootfs 镜像
+
+在 `pearl-mainline` Actions 中新增 rootfs 打包步骤：
+
+- 新增 workflow 输入 `rootfs`（`arch-minimal` 默认 / `arch-base` / `arch-bspwm` / `none`）和 `rootfs_size`；默认在 boot/vendor_boot 封装后执行。
+- [scripts/pack-rootfs.sh](scripts/pack-rootfs.sh) 从 [Droidspaces-rootfs-builder](https://github.com/Droidspaces/Droidspaces-rootfs-builder) 的 `rootfs.json` 解析 Arch Linux aarch64 rootfs（默认 `Arch-Minimal-Kernel-5.10-and-up`），按记录 SHA256 校验后下载、解压；也支持 `ROOTFS_TARBALL` 本地文件。
+- 把同次构建的 `modules-<release>.tar.zst` 解到 `/usr/lib/modules/<release>` 并执行 `depmod`；应用 `rootfs-overlay`（首启 resize2fs / machine-id / SSH host key、sysctl）；写入 hostname、hosts、fstab、空 machine-id，创建默认 `mobian`（UID 1000，密码 `1234`，sudo）并启用 sshd；生成 ext4（label `archpearl`）→ Android sparse → gzip。
+- 产物：`rootfs-pearl-<variant>-<release>.sparse.img`、`.sparse.img.gz`、`rootfs-info.txt`，与内核/模块同 Release 发布。
+- 本地验证：使用 build 9 的 `modules-7.3.6-81217be5ebc2.tar.zst` 与 Droidspaces `Arch-Minimal-Kernel-5.10-and-up` 打包成功（3 GiB ext4、1.8 GiB sparse、611 MiB gz、1537 个模块、`e2fsck -fn` 无错误）；首次 Actions 构建待验证。
+- 注意：Droidspaces rootfs 不包含厂商固件，由官方 Xaga initramfs 启动时复制；root 账户保持锁定。

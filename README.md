@@ -2,7 +2,7 @@
 
 Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 
-**当前方案：我们的 Pearl 7.3 分支源码（含源码内配置）+ Ubuntu 默认 Clang/LLVM，同次构建官方 Xaga initramfs 并封装 boot/vendor_boot。** 历史产物的版本、大小、hash、Android 头字段和工具链版本，不作为新构建的固定前提。
+**当前方案：我们的 Pearl 7.3 分支源码（含源码内配置）+ Ubuntu 默认 Clang/LLVM，同次构建官方 Xaga initramfs 并封装 boot/vendor_boot；同时用 Droidspaces 的 Arch Linux rootfs 二次打包同内核模块的 rootfs 镜像。** 历史产物的版本、大小、hash、Android 头字段和工具链版本，不作为新构建的固定前提。
 
 项目的试错、rootfs 尝试和方案变化放在 [history.md](history.md)，本页只说明现在怎么使用。
 
@@ -14,6 +14,8 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 
 - [scripts/build-kernel.sh](scripts/build-kernel.sh)：构建脚本。
 - [scripts/pack-boot.py](scripts/pack-boot.py)：按 stock 模板封装启动镜像。
+ - [scripts/pack-rootfs.sh](scripts/pack-rootfs.sh)：用 Droidspaces Arch Linux rootfs 二次打包 rootfs 镜像。
+ - [rootfs-overlay](rootfs-overlay)：rootfs 首启、sysctl 等 overlay。
 - [stock](stock)：原厂 boot/vendor_boot 模板。
 - [build-kernel.yml](.github/workflows/build-kernel.yml)：Actions 工作流。
 
@@ -26,6 +28,7 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 | 工具链 | Ubuntu 默认无版本号 `clang llvm lld`，不固定 Clang 版本 |
 | 编译 | `-j4`，先构建官方 initramfs，再在独立 in-tree 目录构建 Pearl 内核、DTB 和同次模块 |
 | 镜像封装 | 使用 AOSP mkbootimg/avbtool，从 stock 读取参数，封装同次载荷为 boot/vendor_boot |
+| rootfs | 默认下载 Droidspaces `Arch-Minimal-Kernel-5.10-and-up`，装入同次构建的内核模块并二次打包为 ext4 sparse 镜像 |
 | 发布 | 构建与打包成功后自动创建 GitHub Release |
 | 错误处理 | `set -euo pipefail`，任一步失败立即停止并保留日志 |
 
@@ -55,6 +58,9 @@ boot.img
 vendor_boot.img
 pearl.dtb
 modules-<release>.tar.zst
+rootfs-pearl-arch-minimal-<release>.sparse.img
+rootfs-pearl-arch-minimal-<release>.sparse.img.gz
+rootfs-info.txt
 kernel.config
 kernel.release
 System.map
@@ -112,7 +118,24 @@ Actions 每次从 [官方 initramfs 仓库的 `xaga-mt6895` 分支](https://gith
 
 ## 5. rootfs
 
-本仓库当前自动流程负责内核、DTB、模块、官方 Xaga initramfs 和 boot/vendor_boot 封装；rootfs 仍独立制作并放入设备根分区。
+Actions 默认在 boot/vendor_boot 之后，用 [Droidspaces rootfs builder](https://github.com/Droidspaces/Droidspaces-rootfs-builder) 的 Arch Linux rootfs 二次打包 rootfs 镜像：
+
+```text
+Droidspaces Arch rootfs (默认 Arch-Minimal-Kernel-5.10-and-up，按 rootfs.json 校验 SHA256)
+  + 本次 Release 的 modules-<release>.tar.zst（解到 /usr/lib/modules/<release> 并 depmod）
+  + rootfs-overlay（首启 resize2fs/机器 ID/SSH host key、sysctl）
+  + 默认账户、fstab、hostname 等 boot 配置
+  → rootfs-pearl-arch-minimal-<release>.sparse.img (+ .gz)
+```
+
+- Workflow 输入 `rootfs` 可选 `arch-minimal`（默认）、`arch-base`、`arch-bspwm`、`none`；`rootfs_size` 可指定 ext4 大小（如 `4G`，留空自动计算）。
+- 默认创建 `mobian` 用户（UID/GID 1000，密码 `1234`，加入 wheel/audio/video/input/render/tty/aid_*，可用 sudo），root 锁定；可通过本地环境变量 `ROOTFS_USER`、`ROOTFS_PASSWORD` 覆盖（`ROOTFS_USER=` 空值跳过创建）。
+- rootfs 默认使用 ext4 label `archpearl`，fstab 以该 label 挂载根分区；首启 `mt6895-firstboot.service` 会 `resize2fs` 扩展到实际 userdata 分区并生成新的 machine-id / SSH host key。
+- 默认不内置厂商固件（Droidspaces rootfs 不含）；启动时官方 Xaga initramfs 会把自带固件和 nvdata 里的 WIFI/BT 数据复制进 rootfs。本地需要预置固件时可用 `ROOTFS_FIRMWARE=/path`。
+- 本地运行（需 root）：`sudo env ROOTFS_VARIANT=arch-minimal bash scripts/pack-rootfs.sh`（可在 `out/kernel.release` 和 `out/modules-<release>.tar.zst` 已存在时单独重打）；`ROOTFS_TARBALL=/path/to/rootfs.tar.xz` 可改用本地 tarball。
+- 刷写：解压 `.sparse.img.gz` 后 `fastboot flash userdata rootfs-pearl-arch-minimal-<release>.sparse.img`（会清空 userdata 数据）。
+
+旧的 rootfs 仍可独立制作并放入设备根分区。
 
 ### Pearl rootfs skill
 

@@ -1,13 +1,28 @@
-name: Build Pearl kernel, initramfs, boot images and release
-run-name: Pearl kernel + boot images · build ${{ github.run_number }}
+name: Build Pearl kernel, initramfs, boot/rootfs images and release
+run-name: Pearl kernel + boot/rootfs images · build ${{ github.run_number }}
 
 on:
   workflow_dispatch:
+    inputs:
+      rootfs:
+        description: "Arch Linux rootfs to repack from Droidspaces"
+        type: choice
+        options:
+          - arch-minimal
+          - arch-base
+          - arch-bspwm
+          - none
+        default: arch-minimal
+      rootfs_size:
+        description: "Rootfs ext4 image size (e.g. 4G; empty = automatic)"
+        type: string
+        default: ""
   push:
     branches: [main]
     paths:
       - '.github/workflows/build-kernel.yml'
       - 'scripts/**'
+      - 'rootfs-overlay/**'
       - 'stock/**'
       - '.gitattributes'
 
@@ -35,7 +50,7 @@ jobs:
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             clang llvm lld make bc bison flex gawk pkg-config pahole \
             libssl-dev libelf-dev zlib1g-dev openssl git python3 \
-            xz-utils zstd kmod rsync file gzip cpio lz4
+            xz-utils zstd kmod rsync file gzip pigz cpio lz4 e2fsprogs
 
       - name: Build Pearl kernel, modules, Xaga initramfs and packaged boot images
         id: build
@@ -43,6 +58,17 @@ jobs:
         run: |
           set -o pipefail
           bash scripts/build-kernel.sh 2>&1 | tee kernel-build.log
+
+      - name: Repack Arch Linux rootfs from Droidspaces
+        if: ${{ (github.event.inputs.rootfs || 'arch-minimal') != 'none' }}
+        shell: bash
+        env:
+          ROOTFS_VARIANT: ${{ github.event.inputs.rootfs || 'arch-minimal' }}
+          ROOTFS_SIZE: ${{ github.event.inputs.rootfs_size }}
+        run: |
+          set -o pipefail
+          sudo env ROOTFS_VARIANT="$ROOTFS_VARIANT" ROOTFS_SIZE="$ROOTFS_SIZE" \
+            bash scripts/pack-rootfs.sh 2>&1 | tee -a kernel-build.log
 
       - name: Upload compiled artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
