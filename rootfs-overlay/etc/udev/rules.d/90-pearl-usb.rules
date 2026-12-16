@@ -1,0 +1,2 @@
+# Coldplug and late UDC registration both start the same authenticated getty.
+ACTION=="add", SUBSYSTEM=="tty", KERNEL=="ttyGS1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="serial-getty@ttyGS1.service"

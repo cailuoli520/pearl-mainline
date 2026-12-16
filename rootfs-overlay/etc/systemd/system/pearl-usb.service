@@ -1,0 +1,14 @@
+[Unit]
+Description=Continue Pearl USB kernel logging from the initramfs
+DefaultDependencies=no
+After=systemd-remount-fs.service sys-kernel-config.mount
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+ExecStart=/usr/lib/pearl-usb system
+Restart=always
+RestartSec=2s
+
+[Install]
+WantedBy=sysinit.target

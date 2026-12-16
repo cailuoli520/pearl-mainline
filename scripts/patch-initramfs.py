@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Grow Pearl's F2FS root before Xaga's first userdata mount."""
+"""Start dual ACM logging before F2FS growth and hand it off to Arch."""
 
 import pathlib
 import sys
@@ -62,8 +62,63 @@ static void grow_rootfs(void)
 
 '''
 
+
+USB_BOOT = r'''/* Shared /run keeps the early log ring alive across switch_root. */
+static long usb_logger;
+static int usb_run_mounted;
+
+static void start_usb_log(void)
+{
+    const char *argv[] = { "/bin/pearl-usb", "early", 0 };
+    const char *envp[] = { "PATH=/bin", 0 };
+
+    mkdir_p("/run");
+    if (mount_("tmpfs", "/run", "tmpfs", MS_NOSUID | MS_NOEXEC, "mode=0755")) {
+        kmsg("CINIT: cannot mount USB runtime directory\n");
+        return;
+    }
+    usb_run_mounted = 1;
+    usb_logger = clone_(17 /* SIGCHLD */, 0, 0, 0, 0);
+    if (usb_logger == 0) {
+        execve_(argv[0], argv, envp);
+        kmsg("CINIT: cannot execute pearl-usb\n");
+        exit_(127);
+    }
+    if (usb_logger < 0)
+        kmsg("CINIT: cannot launch USB logger\n");
+}
+
+/* A bootnext request is only visible after the initial userdata mount. */
+static void stop_usb_for_init2nd(void)
+{
+    if (usb_logger <= 0)
+        return;
+    ksys(129 /* kill */, usb_logger, 15 /* SIGTERM */, 0, 0, 0);
+    for (int i = 0; i < 20; ++i) {
+        if (ksys(260 /* wait4 */, usb_logger, 0, 1 /* WNOHANG */, 0, 0) != 0)
+            break;
+        sleep_ms(10);
+    }
+    write_file("/sys/kernel/config/usb_gadget/pearl/UDC", "\n");
+}
+
+'''
+
+RUN_MOUNT = r'''    mount_("tmpfs", "/newroot/run", "tmpfs",
+           MS_NOSUID | MS_NOEXEC, 0);'''
+
+SHARE_RUN = r'''    if (!usb_run_mounted || mount_("/run", "/newroot/run", 0, 4096 /* MS_BIND */, 0)) {
+        stop_usb_for_init2nd();
+        mount_("tmpfs", "/newroot/run", "tmpfs", MS_NOSUID | MS_NOEXEC, 0);
+    }'''
+
 REPLACEMENTS = (
-    ('static int userdata_mount(void)', GROW_ROOTFS + 'static int userdata_mount(void)'),
+    ('static int userdata_mount(void)', USB_BOOT + GROW_ROOTFS + 'static int userdata_mount(void)'),
+    ('    int pressed = volume_down_pressed();',
+     '    int pressed = volume_down_pressed();\n\n    if (!pressed)\n        start_usb_log();'),
+    ('    if (init2nd_requested())\n        init2nd_boot();',
+     '    if (init2nd_requested()) {\n        stop_usb_for_init2nd();\n        init2nd_boot();\n    }'),
+    (RUN_MOUNT, SHARE_RUN),
     ('    mkdir_p("/mnt/userdata");', '    grow_rootfs();\n    mkdir_p("/mnt/userdata");'),
     ('mount_(BOOT_PARTITION, "/mnt/userdata", "ext4", 0, 0)',
      'mount_(BOOT_PARTITION, "/mnt/userdata", "f2fs", 0, 0)'),
@@ -82,7 +137,7 @@ def main():
             raise SystemExit(f"{path}: expected one occurrence of {old!r}")
         text = text.replace(old, new)
     path.write_text(text, encoding="utf-8")
-    print(f"{path}: patched BOOT_PARTITION mounts to f2fs")
+    print(f"{path}: enabled dual USB ACM and pre-mount F2FS growth")
 
 
 if __name__ == "__main__":

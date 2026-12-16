@@ -20,6 +20,9 @@ git clone --depth=1 --single-branch --branch xaga-mt6895 \
   https://github.com/MT6895-Mainline/initramfs.git "$INITRAMFS_SOURCE"
 INITRAMFS_COMMIT=$(git -C "$INITRAMFS_SOURCE" rev-parse HEAD)
 python3 "$ROOT/scripts/patch-initramfs.py" "$INITRAMFS_SOURCE/init.c"
+# Compile once on the native arm64 runner for both the ramdisk and Arch.
+clang -static -Os -s -Wall -Wextra "$ROOT/scripts/pearl-usb.c" \
+  -o "$INITRAMFS_SOURCE/root/bin/pearl-usb"
 # The native ARM64 runner provides resize.f2fs, its ELF loader and shared libraries.
 RESIZE=$(command -v resize.f2fs)
 install -Dm755 "$RESIZE" "$INITRAMFS_SOURCE/root/bin/resize.f2fs"
@@ -73,6 +76,7 @@ python3 "$ROOT/scripts/pack-boot.py" \
   printf 'Initramfs source: MT6895-Mainline/initramfs branch xaga-mt6895\n'
   printf 'Initramfs commit: %s\n' "$INITRAMFS_COMMIT"
   printf 'Initramfs: Xaga newc cpio + legacy LZ4, grow Pearl F2FS to userdata size before mounting\n'
+  printf 'USB: dual CDC ACM on normal boot. Port 0 exposes kernel logs without login. Port 1 requires the paired rootfs for login.\n'
   printf 'Boot images: stock templates + same-build Image.gz/initramfs; AVB NONE footer\n'
   printf 'Packaging tools: AOSP mkbootimg and avbtool; no extra artifact verification\n'
   printf 'Config: arm64 defconfig + xaga.config + pearl.config from the kernel tree\n'

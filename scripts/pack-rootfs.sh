@@ -156,7 +156,18 @@ if [ -n "$ROOTFS_USER" ]; then
     || die "cannot create rootfs account"
 fi
 
+# Use the same static helper as early boot. Standalone repacks can extract
+# it from the matching release ramdisk without rebuilding the kernel.
+USB_HELPER="$ROOT/.work/initramfs/root/bin/pearl-usb"
+if [ ! -x "$USB_HELPER" ]; then
+  USB_HELPER="$WORK/pearl-usb"
+  lz4 -dc "$OUT/initramfs.cpio.lz4" | cpio -i --quiet --to-stdout ./bin/pearl-usb > "$USB_HELPER"
+  [ -s "$USB_HELPER" ] || die "matching initramfs lacks bin/pearl-usb"
+fi
+install -Dm755 "$USB_HELPER" "$ROOTFS_DIR/usr/lib/pearl-usb"
 install -d "$ROOTFS_DIR/etc/systemd/system/sysinit.target.wants"
+ln -sfn ../pearl-usb.service \
+  "$ROOTFS_DIR/etc/systemd/system/sysinit.target.wants/pearl-usb.service"
 ln -sfn ../mt6895-firstboot.service \
   "$ROOTFS_DIR/etc/systemd/system/sysinit.target.wants/mt6895-firstboot.service"
 install -d "$ROOTFS_DIR/etc/systemd/system/multi-user.target.wants"
@@ -215,6 +226,7 @@ Modules: /usr/lib/modules/$KERNEL_RELEASE
 Filesystem: f2fs
 F2FS label: $ROOTFS_LABEL
 Initial image size: $IMG_SIZE
+USB ACM: ttyGS0 kernel messages (public), ttyGS1 authenticated login
 Default user: ${ROOTFS_USER:-<none>}
 Image: $SPARSE_NAME ($SPARSE_HUMAN)
 Compressed: $GZ_NAME ($GZ_HUMAN)

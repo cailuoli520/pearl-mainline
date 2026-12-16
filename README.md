@@ -121,7 +121,27 @@ Actions 每次从 [官方 initramfs 仓库的 `xaga-mt6895` 分支](https://gith
 
 **使用边界：当前 Xaga initramfs 启动代码会尝试清零 EXPDB 分区的前 4 字节，默认路径为 `/dev/sdc11`。这里原样保留该行为，不改写 Pearl 的分区映射，生成 Android 格式的 boot/vendor_boot 不代表已完成 Pearl 实机适配。**
 
-此前手工封装 boot/vendor_boot 使用的 Pearl 定制 CINIT ramdisk 是另一套输入，其 `/etc/mt6895-rootfs` 识别和双 USB 行为不会被本次代码改动替换。
+### 双 USB 串口与启动日志
+
+正常开机时用 Type-C 数据线连接电脑。USB 控制器就绪并与电脑完成枚举后，同一台设备会提供两个 CDC ACM 串口。保持 TCPM 自动切换数据角色。音量加键仍进上游 ADB 救援，音量减键保留第二启动入口。
+
+| 接口 | 手机端 | 电脑端示例 | 用途 |
+|---|---|---|---|
+| 第一个 ACM | `/dev/ttyGS0` | `/dev/ttyACM0` | 免登录输出本次启动的内核消息 |
+| 第二个 ACM | `/dev/ttyGS1` | `/dev/ttyACM1` | 进入 Arch 后用系统账户和密码登录 |
+
+在 Linux 上分别打开两个终端。下例使用 `picocom`，参数为 115200、8N1、无流控。Windows 可在设备管理器中查看实际分配的 COM 号。串口编号随主机而变，登录提示未显示时按回车。
+
+```bash
+picocom -b 115200 /dev/ttyACM0
+picocom -b 115200 /dev/ttyACM1
+```
+
+`pearl-usb` 在 F2FS 扩容前异步启动，从 `/dev/kmsg` 读取仍留在内核缓冲区的早期消息。最近 2 MiB 保存在 `/run` 的内存环形缓冲中，拔线重接后可以回放。Arch 的 `pearl-usb.service` 按消息序号接续，复用原有 USB 绑定。若根分区挂载失败，早期日志仍可输出，登录口须等 Arch 启动。
+
+USB 枚举前的死机可通过 XAGR 或 Ramoops 事后定位。重启后可查看 `/sys/fs/pstore/`，记录能否保留取决于重启方式和固件。日志口不会自动导出上次启动的日志。
+
+**只连接可信电脑。** 日志口无需认证，可能包含敏感信息。首次登录请执行 `passwd` 更改镜像的默认密码。使用同一 Release 的 boot、vendor_boot 和 rootfs 获得完整的日志接续与登录功能。
 
 ## 5. rootfs
 
@@ -141,7 +161,7 @@ Droidspaces Arch rootfs (默认 Arch-Minimal-Kernel-5.10-and-up，按 rootfs.jso
 - rootfs 使用 F2FS，label `archpearl`，fstab 以 `LABEL=archpearl / f2fs defaults,noatime,errors=remount-ro` 挂载；首启 `mt6895-firstboot.service` 只生成新的 machine-id / SSH host key。
 - **首次启动自动扩容**。配套 initramfs 在第一次挂载 userdata 前执行 `resize.f2fs`，把卷标为 `archpearl` 的根文件系统扩到该分区的可用容量。扩满后再开机会跳过这一步。首次扩容期间请保持供电。若本地自定义卷标，自动扩容会跳过该卷。
 - 默认不内置厂商固件（Droidspaces rootfs 不含）；启动时官方 Xaga initramfs 会把自带固件和 nvdata 里的 WIFI/BT 数据复制进 rootfs。本地需要预置固件时可用 `ROOTFS_FIRMWARE=/path`。
-- 本地运行（需 root、`f2fs-tools`、`pigz`）：`sudo env ROOTFS_VARIANT=arch-minimal bash scripts/pack-rootfs.sh`（可在 `out/kernel.release` 和 `out/modules-<release>.tar.zst` 已存在时单独重打）；`ROOTFS_TARBALL=/path/to/rootfs.tar.xz` 可改用本地 tarball。
+- 本地重打需要 root、`f2fs-tools`、`pigz`、`cpio` 和 `lz4`。将同一 Release 的 `kernel.release`、`modules-<release>.tar.zst` 和 `initramfs.cpio.lz4` 放入 `out/`，再执行 `sudo env ROOTFS_VARIANT=arch-minimal bash scripts/pack-rootfs.sh`。可通过 `ROOTFS_TARBALL` 指定本地底包。
 - 刷写：解压 `.sparse.img.gz` 后 `fastboot flash userdata rootfs-pearl-arch-minimal-f2fs-<release>.sparse.img`（会清空 userdata 数据）。
 
 旧的 rootfs 仍可独立制作并放入设备根分区。

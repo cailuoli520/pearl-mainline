@@ -48,7 +48,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            clang llvm lld make bc bison flex gawk pkg-config pahole \
+            clang llvm lld libc6-dev make bc bison flex gawk pkg-config pahole \
             libssl-dev libelf-dev zlib1g-dev openssl git python3 \
             xz-utils zstd kmod rsync file gzip pigz cpio lz4 e2fsprogs f2fs-tools
 
