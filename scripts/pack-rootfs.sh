@@ -4,8 +4,8 @@
 #
 # Environment:
 #   ROOTFS_VARIANT=arch-minimal|arch-base|arch-bspwm|Droidspaces-file-name
-#   ROOTFS_SIZE=4G                 ext4 size (default: used size + room, rounded up)
-#   ROOTFS_LABEL=archpearl         ext4 label / fstab root label
+#   ROOTFS_SIZE=8G                 F2FS image size (default 8G; F2FS cannot grow online)
+#   ROOTFS_LABEL=archpearl         F2FS label / fstab root label
 #   ROOTFS_USER=mobian             default login account (empty: do not create)
 #   ROOTFS_PASSWORD=1234           default login password (chpasswd-style SHA-512)
 #   ROOTFS_HOSTNAME=pearl
@@ -18,7 +18,7 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 OUT="$ROOT/out"
 WORK="$ROOT/.work/rootfs-pack"
 ROOTFS_DIR="$WORK/root"
-RAW="$WORK/rootfs.ext4.img"
+RAW="$WORK/rootfs.f2fs.img"
 ROOTFS_VARIANT="${ROOTFS_VARIANT:-arch-minimal}"
 ROOTFS_SIZE="${ROOTFS_SIZE:-}"
 ROOTFS_LABEL="${ROOTFS_LABEL:-archpearl}"
@@ -139,9 +139,9 @@ ff02::1		ip6-allnodes
 ff02::2		ip6-allrouters
 EOF
 cat > "$ROOTFS_DIR/etc/fstab" <<EOF
-# MT6895-Mainline: root filesystem is an ext4 image flashed into the userdata
+# MT6895-Mainline: root filesystem is an F2FS image flashed into the userdata
 # partition and labelled $ROOTFS_LABEL.
-LABEL=$ROOTFS_LABEL	/	ext4	defaults,noatime,errors=remount-ro	0 1
+LABEL=$ROOTFS_LABEL	/	f2fs	defaults,noatime,errors=remount-ro	0 1
 EOF
 install -d "$ROOTFS_DIR/var/lib/dbus"
 : > "$ROOTFS_DIR/etc/machine-id"
@@ -165,21 +165,35 @@ ln -sfn /usr/lib/systemd/system/sshd.service \
 ln -sfn /dev/null "$ROOTFS_DIR/etc/systemd/system/systemd-firstboot.service"
 
 USED_MB="$(du -sm "$ROOTFS_DIR" | cut -f1)"
-if [ -n "$ROOTFS_SIZE" ]; then
-  IMG_SIZE="$ROOTFS_SIZE"
-else
-  SIZE_MB=$((USED_MB + 768))
-  SIZE_GB=$(((SIZE_MB + 1023) / 1024))
-  [ "$SIZE_GB" -ge 2 ] || SIZE_GB=2
-  IMG_SIZE="${SIZE_GB}G"
-fi
-log "create ext4 image ($IMG_SIZE, used ${USED_MB} MiB, label $ROOTFS_LABEL)"
+command -v mkfs.f2fs >/dev/null 2>&1 || die "missing mkfs.f2fs (install f2fs-tools)"
+IMG_SIZE="${ROOTFS_SIZE:-8G}"
+log "create f2fs image ($IMG_SIZE, used ${USED_MB} MiB, label $ROOTFS_LABEL)"
 truncate -s "$IMG_SIZE" "$RAW"
-mkfs.ext4 -q -F -b 4096 -L "$ROOTFS_LABEL" -m 0 \
-  -E root_owner=0:0,lazy_itable_init=0,lazy_journal_init=0 \
-  -d "$ROOTFS_DIR" "$RAW" || die "mkfs.ext4 failed"
+mkfs.f2fs -q -f -l "$ROOTFS_LABEL" "$RAW" || die "mkfs.f2fs failed"
+MNT="$WORK/mnt"
+mkdir -p "$MNT"
+populated=0
+if modprobe f2fs 2>/dev/null || [ -d /sys/module/f2fs ]; then
+  if mount -o loop -t f2fs "$RAW" "$MNT" 2>/dev/null; then
+    if cp -a "$ROOTFS_DIR/." "$MNT/"; then
+      sync
+      umount "$MNT" || die "cannot unmount f2fs image"
+      populated=1
+      echo "populated f2fs image via loop mount (xattrs preserved)"
+    else
+      umount "$MNT" || true
+      die "failed to copy rootfs into f2fs image"
+    fi
+  fi
+fi
+if [ "$populated" = 0 ]; then
+  command -v sload.f2fs >/dev/null 2>&1 || die "loop mount unavailable and sload.f2fs missing"
+  echo "host f2fs mount unavailable; populating with sload.f2fs (xattrs not preserved)"
+  sload.f2fs -f -P "$ROOTFS_DIR" "$RAW" || die "sload.f2fs failed"
+fi
+rmdir "$MNT" 2>/dev/null || true
 
-STUB="rootfs-pearl-$SLUG-$KERNEL_RELEASE"
+STUB="rootfs-pearl-$SLUG-f2fs-$KERNEL_RELEASE"
 SPARSE="$OUT/$STUB.sparse.img"
 GZ="$SPARSE.gz"
 log "encode Android sparse image"
@@ -189,6 +203,24 @@ if command -v pigz >/dev/null 2>&1; then
   pigz -9 -c "$SPARSE" > "$GZ"
 else
   gzip -9 -c "$SPARSE" > "$GZ"
+fi
+SPARSE_BYTES="$(stat -c%s "$SPARSE")"
+GZ_BYTES="$(stat -c%s "$GZ")"
+SPARSE_NAME="$STUB.sparse.img"
+SPARSE_HUMAN="$(du -h "$SPARSE" | cut -f1)"
+GZ_NAME="$STUB.sparse.img.gz"
+GZ_HUMAN="$(du -h "$GZ" | cut -f1)"
+if [ "$SPARSE_BYTES" -gt 2000000000 ]; then
+  rm -f "$SPARSE"
+  SPARSE_NAME="(omitted: exceeds GitHub 2GB release asset limit; use .gz)"
+  echo "sparse image is $((SPARSE_BYTES / 1048576)) MiB; removed uncompressed copy from out/"
+fi
+if [ "$GZ_BYTES" -gt 2000000000 ]; then
+  split -b 1900M -d -a 2 "$GZ" "$GZ.part-"
+  rm -f "$GZ"
+  GZ_NAME="$STUB.sparse.img.gz.part-* (rejoin with cat)"
+  GZ_HUMAN="$((GZ_BYTES / 1048576)) MiB split"
+  echo "gzip image is $((GZ_BYTES / 1048576)) MiB; split for GitHub 2GB release asset limit"
 fi
 
 log "write rootfs metadata"
@@ -200,15 +232,18 @@ SHA256: ${DS_SHA:-<local file>}
 Variant: $ROOTFS_VARIANT ($DS_FILE)
 Kernel release: $KERNEL_RELEASE
 Modules: /usr/lib/modules/$KERNEL_RELEASE
-ext4 label: $ROOTFS_LABEL
+Filesystem: f2fs
+F2FS label: $ROOTFS_LABEL
+Image size: $IMG_SIZE
 Default user: ${ROOTFS_USER:-<none>}
-Image: $STUB.sparse.img ($(du -h "$SPARSE" | cut -f1))
-Compressed: $STUB.sparse.img.gz ($(du -h "$GZ" | cut -f1))
+Image: $SPARSE_NAME ($SPARSE_HUMAN)
+Compressed: $GZ_NAME ($GZ_HUMAN)
+Resize: F2FS cannot resize online; image is fixed at $IMG_SIZE (use resize.f2fs offline to grow)
 EOF
 cat "$OUT/rootfs-info.txt"
 if [ -f "$OUT/build-info.txt" ]; then
-  printf 'Rootfs: Droidspaces %s (%s), %s variant; same-build modules %s; default user %s\n' \
-    "$DS_NAME" "$DS_VERSION" "$ROOTFS_VARIANT" "$KERNEL_RELEASE" "${ROOTFS_USER:-none}" \
+  printf 'Rootfs: Droidspaces %s (%s), %s variant; f2fs %s; same-build modules %s; default user %s\n' \
+    "$DS_NAME" "$DS_VERSION" "$ROOTFS_VARIANT" "$IMG_SIZE" "$KERNEL_RELEASE" "${ROOTFS_USER:-none}" \
     >> "$OUT/build-info.txt"
 fi
 

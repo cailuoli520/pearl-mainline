@@ -245,3 +245,12 @@ pearl-boot-vendor-7.2.10-904c3ce0833d.zip
 - 产物：`rootfs-pearl-<variant>-<release>.sparse.img`、`.sparse.img.gz`、`rootfs-info.txt`，与内核/模块同 Release 发布。
 - 本地验证：使用 build 9 的 `modules-7.3.6-81217be5ebc2.tar.zst` 与 Droidspaces `Arch-Minimal-Kernel-5.10-and-up` 打包成功（3 GiB ext4、1.8 GiB sparse、611 MiB gz、1537 个模块、`e2fsck -fn` 无错误）；首次 Actions 构建待验证。
 - 注意：Droidspaces rootfs 不包含厂商固件，由官方 Xaga initramfs 启动时复制；root 账户保持锁定。
+
+## 十三、2026-12-16：rootfs 从 ext4 改为 F2FS
+
+用户要求把 rootfs 文件系统换成 F2FS。内核已经内置 `CONFIG_F2FS_FS=y`，不需要改内核配置，但启动链和打包脚本要跟着改：
+
+- 新增 [scripts/patch-initramfs.py](scripts/patch-initramfs.py)：官方 `xaga-mt6895` initramfs 克隆后只改 `init.c` 的 rootfs 挂载——新增 `mount_boot()`，`BOOT_PARTITION`（`/newroot` 和 `/mnt/userdata`）先按 `f2fs` 挂载、失败再回退 `ext4`；`/nvdata` 保持 ext4。`build-info.txt` 记录这条本地补丁。
+- [scripts/pack-rootfs.sh](scripts/pack-rootfs.sh) 改为 `mkfs.f2fs -l archpearl` 后 loop 挂载并 `cp -a` 填充（保留 xattr）；宿主没有 f2fs 模块时回退 `sload.f2fs -f -P`（不保留 xattr）。输出名加 `-f2fs-`：`rootfs-pearl-arch-minimal-f2fs-<release>.sparse.img(.gz)`，默认镜像 8G。
+- F2FS 不支持在线扩容（内核 `F2FS_IOC_RESIZE_FS` 只支持缩小，`resize.f2fs` 也拒绝已挂载设备），首启脚本对 f2fs 不再执行 `resize2fs`，只生成 machine-id 和 SSH host key；需要更大空间时在 workflow 里填 `rootfs_size` 或离线 `resize.f2fs`。
+- 本地验证：用 build 10 的模块与 Droidspaces Arch Minimal 生成 8G F2FS 镜像（sparse 约 1.9 GB），loop 挂载确认账户、模块、权限/xattr 正常；`sload.f2fs` 回退路径也验证可生成可挂载镜像。首次 Actions 构建（build 11）待验证。

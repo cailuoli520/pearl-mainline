@@ -14,7 +14,7 @@ on:
           - none
         default: arch-minimal
       rootfs_size:
-        description: "Rootfs ext4 image size (e.g. 4G; empty = automatic)"
+        description: "F2FS rootfs image size (e.g. 16G; empty = 8G)"
         type: string
         default: ""
   push:
@@ -50,7 +50,7 @@ jobs:
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             clang llvm lld make bc bison flex gawk pkg-config pahole \
             libssl-dev libelf-dev zlib1g-dev openssl git python3 \
-            xz-utils zstd kmod rsync file gzip pigz cpio lz4 e2fsprogs
+            xz-utils zstd kmod rsync file gzip pigz cpio lz4 e2fsprogs f2fs-tools
 
       - name: Build Pearl kernel, modules, Xaga initramfs and packaged boot images
         id: build

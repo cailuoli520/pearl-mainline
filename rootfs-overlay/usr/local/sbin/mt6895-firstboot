@@ -1,17 +1,25 @@
 #!/bin/sh
 # MT6895-Mainline first boot:
-#   - grow the root filesystem to fill the partition it was flashed into
+#   - grow an ext4 root filesystem (F2FS images are fixed-size; resize.f2fs only works offline)
 #   - generate a fresh machine-id (images are built with an empty one)
 #   - regenerate SSH host keys for this installation
 set -e
 
 ROOT="$(findmnt -no SOURCE / 2>/dev/null || true)"
+FSTYPE="$(findmnt -no FSTYPE / 2>/dev/null || true)"
 if [ -n "$ROOT" ] && [ -b "$ROOT" ]; then
-	if resize2fs "$ROOT" >/dev/null 2>&1; then
-		echo "mt6895-firstboot: resized $ROOT"
-	else
-		echo "mt6895-firstboot: resize2fs on $ROOT not needed or failed"
-	fi
+	case "$FSTYPE" in
+	f2fs)
+		echo "mt6895-firstboot: f2fs root on $ROOT (fixed image size; run resize.f2fs offline to grow)"
+		;;
+	ext4)
+		if resize2fs "$ROOT" >/dev/null 2>&1; then
+			echo "mt6895-firstboot: resized $ROOT"
+		else
+			echo "mt6895-firstboot: resize2fs on $ROOT not needed or failed"
+		fi
+		;;
+	esac
 fi
 
 if [ ! -s /etc/machine-id ] && command -v systemd-machine-id-setup >/dev/null 2>&1; then
