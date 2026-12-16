@@ -21,9 +21,9 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 
 | 项目 | 当前做法 |
 |---|---|
-| 源码 | 每次浅克隆 [cailuoli520/linux 的 7.3-mt6895-xiaomi-pearl 分支](https://github.com/cailuoli520/linux/tree/7.3-mt6895-xiaomi-pearl)最新 HEAD，不锁定某个内核 commit |
+| 源码 | 每次浅克隆 [Pearl 7.3 v2 分支](https://github.com/cailuoli520/linux/tree/7.3-mt6895-xiaomi-pearl-v2)最新 HEAD |
 | initramfs | 使用 [Xaga 上游](https://github.com/MT6895-Mainline/initramfs/tree/xaga-mt6895) 最新源码及其 Makefile，在挂载前自动扩容 Pearl 的 F2FS 根文件系统 |
-| 配置 | 使用源码内 `arch/arm64/configs/pearl.config`，在 `defconfig` 上合并后 `olddefconfig`；本仓库不再保存或覆盖内核配置 |
+| 配置 | 在内核源码中依次合并 `arm64 defconfig`、`xaga.config` 和 `pearl.config`，再执行 `olddefconfig` |
 | Runner | GitHub 托管 `ubuntu-26.04-arm`，原生 ARM64 |
 | 工具链 | Ubuntu 默认无版本号 `clang llvm lld`，不固定 Clang 版本 |
 | 编译 | `-j4`，先构建官方 initramfs，再在独立 in-tree 目录构建 Pearl 内核、DTB 和同次模块 |
@@ -34,7 +34,14 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 
 不附加逐模块解析、二次解压、远端摘要复核等验收脚本，也不在本机 WSL 构建。
 
-内核配置随源码维护；构建仓库只负责拉取源码、构建和封装，不再携带历史 Magma 配置或运行时替换配置。
+Pearl v2 从 [Xaga 7.3 的 b4570b9b](https://github.com/MT6895-Mainline/linux/commit/b4570b9b063b10ecbc1c9337fde5786a676d7f4b) 派生。共用配置和设备树直接引用同一份内核源码中的 Xaga 文件，Pearl 只补充板级差异。手动编译时也要按这个顺序合并。
+
+```bash
+make ARCH=arm64 LLVM=1 defconfig
+scripts/kconfig/merge_config.sh -m .config \
+  arch/arm64/configs/xaga.config arch/arm64/configs/pearl.config
+make ARCH=arm64 LLVM=1 olddefconfig
+```
 
 ## 2. 版本与产物
 

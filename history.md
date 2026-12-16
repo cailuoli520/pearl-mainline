@@ -254,3 +254,9 @@ pearl-boot-vendor-7.2.10-904c3ce0833d.zip
 - [scripts/pack-rootfs.sh](scripts/pack-rootfs.sh) 改为 `mkfs.f2fs -l archpearl` 后 `sload.f2fs -f <rootfs> -P` 填充，输出名加 `-f2fs-`：`rootfs-pearl-arch-minimal-f2fs-<release>.sparse.img(.gz)`，默认镜像 8G。
 - F2FS 不支持在线扩容（内核 `F2FS_IOC_RESIZE_FS` 只支持缩小，`resize.f2fs` 也拒绝已挂载设备），首启脚本只生成 machine-id 和 SSH host key，不再有 resize/文件系统分支；需要更大空间时在 workflow 里填 `rootfs_size` 或离线 `resize.f2fs`。
 - 本地验证：用 build 10 的模块与 Droidspaces Arch Minimal 生成 8G F2FS 镜像（sparse 1,912,966,916 字节、gz 613 MiB），挂载确认账户、1537 个模块、`modules.dep`、fstab 正常。最初带 ext4/loop 回退的 build 11 按用户要求取消，改为上述固定 F2FS 流程后重新触发构建。
+
+## 十四、2026-12-17 起使用 Pearl 7.3 v2
+
+从 [Xaga 7.3 的 b4570b9b](https://github.com/MT6895-Mainline/linux/commit/b4570b9b063b10ecbc1c9337fde5786a676d7f4b) 新建 [Pearl v2](https://github.com/cailuoli520/linux/tree/7.3-mt6895-xiaomi-pearl-v2)。[此前的分支](https://github.com/cailuoli520/linux/tree/7.3-mt6895-xiaomi-pearl) 保留在 `81217be5e`。
+
+构建时先合入 `xaga.config`，再用精简后的 `pearl.config` 选中 Pearl。板级设备树继承 Xaga，覆盖启动内存布局、相机、基带、供电和外设接线。配套的 F2FS 根文件系统仍由 initramfs 在首次挂载前扩容。
