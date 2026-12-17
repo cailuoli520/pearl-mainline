@@ -17,6 +17,22 @@ on:
         description: "Initial F2FS size (default 8G), grows to fill userdata at boot"
         type: string
         default: ""
+      kernel_repo:
+        description: "Optional kernel repository URL (empty = Pearl fork)"
+        type: string
+        default: ""
+      kernel_ref:
+        description: "Optional kernel branch, tag or commit (empty = default branch)"
+        type: string
+        default: ""
+      config_repo:
+        description: "Optional config repository URL (empty = kernel_repo)"
+        type: string
+        default: ""
+      config_ref:
+        description: "Optional branch, tag or commit providing 7.3 configs (empty = kernel tree)"
+        type: string
+        default: ""
   push:
     branches: [main]
     paths:
@@ -67,6 +83,10 @@ jobs:
           CCACHE_DIR: ${{ runner.temp }}/ccache
           CCACHE_COMPILERCHECK: content
           CCACHE_MAXSIZE: 2G
+          KERNEL_REPO: ${{ github.event.inputs.kernel_repo }}
+          KERNEL_REF: ${{ github.event.inputs.kernel_ref }}
+          CONFIG_REPO: ${{ github.event.inputs.config_repo }}
+          CONFIG_REF: ${{ github.event.inputs.config_ref }}
         run: |
           set -o pipefail
           bash scripts/build-kernel.sh 2>&1 | tee kernel-build.log

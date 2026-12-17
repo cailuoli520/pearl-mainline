@@ -32,6 +32,8 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 | 发布 | 构建与打包成功后自动创建 GitHub Release |
 | 错误处理 | `set -euo pipefail`，任一步失败立即停止并保留日志 |
 
+默认流程从个人 Pearl 分支和同树配置构建。需要对照测试其他源码或配置时，可在 Run workflow 表单填写 `kernel_repo` / `kernel_ref` 和 `config_repo` / `config_ref`；配置覆盖会把指定 ref 的 `defconfig`、`xaga.config`、`pearl.config` 一起用于本次构建。留空即使用默认值。
+
 不附加逐模块解析、二次解压、远端摘要复核等验收脚本，也不在本机 WSL 构建。
 
 Pearl 的上游是 [MT6895-Mainline 的 Xaga 7.3 分支](https://github.com/MT6895-Mainline/linux/tree/7.3-mt6895-xiaomi-xaga)。开发时把上游更新合入个人仓库的 Pearl 分支，Actions 从该分支构建。共用配置和设备树直接引用同一份内核源码中的 Xaga 文件，Pearl 只补充板级差异。手动编译时请按以下顺序合并。
