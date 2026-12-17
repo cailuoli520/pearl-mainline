@@ -260,3 +260,9 @@ pearl-boot-vendor-7.2.10-904c3ce0833d.zip
 从 [Xaga 7.3 的 b4570b9b](https://github.com/MT6895-Mainline/linux/commit/b4570b9b063b10ecbc1c9337fde5786a676d7f4b) 重新移植 Pearl。[Build 14 对应的 e46c96e3b](https://github.com/cailuoli520/linux/commit/e46c96e3bc4a90273b1f5c0ff7834d13f1dea6e1) 成为个人内核仓库唯一开发分支的起点。[旧版 81217be5e](https://github.com/cailuoli520/linux/commit/81217be5ebc272d110cd0223243d7c6e1fb9a64a) 用提交号追溯。
 
 构建时先合入 `xaga.config`，再用精简后的 `pearl.config` 选中 Pearl。板级设备树继承 Xaga，覆盖启动内存布局、相机、基带、供电和外设接线。配套的 F2FS 根文件系统仍由 initramfs 在首次挂载前扩容。
+
+## 十五、2026-12-17：Actions 加入 ccache 编译缓存
+
+- workflow 增加 `actions/cache@v4.3.0`，缓存 `${{ runner.temp }}/ccache`（上限 2 GB），key 为 `ccache-Linux-<run_id>`，`restore-keys` 恢复最近一次缓存。
+- `scripts/build-kernel.sh` 检测到 `ccache` 时用 `ccache clang` / `ccache clang++` 构建内核；未安装时仍直接调用 `clang`。设置 `CCACHE_COMPILERCHECK=content`，Clang 更新后自动失效旧对象。
+- `build-info.txt` 记录实际使用的 ccache 版本。

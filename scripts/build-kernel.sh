@@ -10,6 +10,15 @@ AVB_SOURCE="$ROOT/.work/avb"
 STAGING="$ROOT/.work/modules"
 OUT="$ROOT/out"
 KERNEL_REPO="https://github.com/cailuoli520/linux.git"
+KERNEL_CC="clang"
+KERNEL_HOSTCXX="clang++"
+if command -v ccache >/dev/null 2>&1; then
+  KERNEL_CC="ccache clang"
+  KERNEL_HOSTCXX="ccache clang++"
+  export CCACHE_DIR="${CCACHE_DIR:-$ROOT/.cache/ccache}"
+  export CCACHE_COMPILERCHECK="${CCACHE_COMPILERCHECK:-content}"
+  export CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-2G}"
+fi
 
 export PATH="/usr/bin:/bin:$PATH"
 export ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION=''
@@ -40,15 +49,16 @@ COMMIT=$(git -C "$SOURCE" rev-parse HEAD)
 SHORT=${COMMIT:0:12}
 
 cd "$SOURCE"
+MAKE_FLAGS=(LLVM=1 LLVM_IAS=1 ARCH=arm64 CC="$KERNEL_CC" HOSTCC="$KERNEL_CC" HOSTCXX="$KERNEL_HOSTCXX")
 # Inherit common MT6895 settings directly from this checkout of Xaga.
-make LLVM=1 LLVM_IAS=1 ARCH=arm64 defconfig
+make "${MAKE_FLAGS[@]}" defconfig
 scripts/kconfig/merge_config.sh -m .config \
   arch/arm64/configs/xaga.config arch/arm64/configs/pearl.config
 ./scripts/config --file .config --set-str LOCALVERSION "-$SHORT" --disable LOCALVERSION_AUTO
-make LLVM=1 LLVM_IAS=1 ARCH=arm64 LOCALVERSION= olddefconfig
-make LLVM=1 LLVM_IAS=1 ARCH=arm64 LOCALVERSION= -j"$JOBS" Image.gz dtbs modules
-RELEASE=$(make -s LLVM=1 LLVM_IAS=1 ARCH=arm64 LOCALVERSION= kernelrelease)
-make LLVM=1 LLVM_IAS=1 ARCH=arm64 LOCALVERSION= -j"$JOBS" INSTALL_MOD_PATH="$STAGING" modules_install
+make "${MAKE_FLAGS[@]}" LOCALVERSION= olddefconfig
+make "${MAKE_FLAGS[@]}" LOCALVERSION= -j"$JOBS" Image.gz dtbs modules
+RELEASE=$(make -s "${MAKE_FLAGS[@]}" LOCALVERSION= kernelrelease)
+make "${MAKE_FLAGS[@]}" LOCALVERSION= -j"$JOBS" INSTALL_MOD_PATH="$STAGING" modules_install
 MODDIR="$STAGING/lib/modules/$RELEASE"
 for link in build source; do
   if [[ -L "$MODDIR/$link" ]]; then unlink "$MODDIR/$link"; fi
@@ -81,6 +91,12 @@ python3 "$ROOT/scripts/pack-boot.py" \
   printf 'Packaging tools: AOSP mkbootimg and avbtool; no extra artifact verification\n'
   printf 'Config: arm64 defconfig + xaga.config + pearl.config from the kernel tree\n'
   printf 'Runner: Ubuntu 26.04 ARM64; default Ubuntu clang/LLVM\n'
+  if command -v ccache >/dev/null 2>&1; then
+    printf 'Compiler cache: '
+    ccache --version | head -n 1
+  else
+    printf 'Compiler cache: none\n'
+  fi
   clang --version
   ld.lld --version
 } > "$OUT/build-info.txt"

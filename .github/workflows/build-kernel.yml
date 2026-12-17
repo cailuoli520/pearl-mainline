@@ -48,13 +48,25 @@ jobs:
         run: |
           sudo apt-get update
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            clang llvm lld libc6-dev make bc bison flex gawk pkg-config pahole \
+            clang llvm lld libc6-dev ccache make bc bison flex gawk pkg-config pahole \
             libssl-dev libelf-dev zlib1g-dev openssl git python3 \
             xz-utils zstd kmod rsync file gzip pigz cpio lz4 e2fsprogs f2fs-tools
+
+      - name: Restore kernel build cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ runner.os }}-
 
       - name: Build Pearl kernel, modules, Xaga initramfs and packaged boot images
         id: build
         shell: bash
+        env:
+          CCACHE_DIR: ${{ runner.temp }}/ccache
+          CCACHE_COMPILERCHECK: content
+          CCACHE_MAXSIZE: 2G
         run: |
           set -o pipefail
           bash scripts/build-kernel.sh 2>&1 | tee kernel-build.log

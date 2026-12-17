@@ -26,7 +26,7 @@ Redmi Note 12T Pro（Pearl / MT6895）的内核构建与启动镜像项目。
 | 配置 | 在内核源码中依次合并 `arm64 defconfig`、`xaga.config` 和 `pearl.config`，再执行 `olddefconfig` |
 | Runner | GitHub 托管 `ubuntu-26.04-arm`，原生 ARM64 |
 | 工具链 | Ubuntu 默认无版本号 `clang llvm lld`，不固定 Clang 版本 |
-| 编译 | `-j4`，先构建官方 initramfs，再在独立 in-tree 目录构建 Pearl 内核、DTB 和同次模块 |
+| 编译 | `-j4`；内核通过 `ccache clang` 使用 Actions 缓存（上限 2 GB，按运行恢复最近缓存），先构建官方 initramfs，再构建 Pearl 内核、DTB 和同次模块 |
 | 镜像封装 | 使用 AOSP mkbootimg/avbtool，从 stock 读取参数，封装同次载荷为 boot/vendor_boot |
 | rootfs | 默认下载 Droidspaces `Arch-Minimal-Kernel-5.10-and-up`，装入同次构建的内核模块并二次打包为 F2FS sparse 镜像 |
 | 发布 | 构建与打包成功后自动创建 GitHub Release |
