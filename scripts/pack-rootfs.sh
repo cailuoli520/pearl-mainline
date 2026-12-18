@@ -173,6 +173,9 @@ ln -sfn ../mt6895-firstboot.service \
 install -d "$ROOTFS_DIR/etc/systemd/system/multi-user.target.wants"
 ln -sfn /usr/lib/systemd/system/sshd.service \
   "$ROOTFS_DIR/etc/systemd/system/multi-user.target.wants/sshd.service"
+install -d "$ROOTFS_DIR/etc/systemd/system/getty.target.wants"
+ln -sfn /usr/lib/systemd/system/serial-getty@.service \
+  "$ROOTFS_DIR/etc/systemd/system/getty.target.wants/serial-getty@ttyGS1.service"
 ln -sfn /dev/null "$ROOTFS_DIR/etc/systemd/system/systemd-firstboot.service"
 
 USED_MB="$(du -sm "$ROOTFS_DIR" | cut -f1)"
