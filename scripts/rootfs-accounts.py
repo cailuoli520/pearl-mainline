@@ -60,7 +60,7 @@ def main():
     uid = int(uid_s)
     gid = uid
     etc = os.path.join(root, "etc")
-    home = f"/home/{user}"
+    home = "/root" if user == "root" else f"/home/{user}"
 
     passwd = os.path.join(etc, "passwd")
     lines = [l for l in read_lines(passwd) if not l.startswith(user + ":")]

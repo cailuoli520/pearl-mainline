@@ -6,7 +6,7 @@
 #   ROOTFS_VARIANT=arch-minimal|arch-base|arch-bspwm|Droidspaces-file-name
 #   ROOTFS_SIZE=8G                 initial F2FS image size before initramfs grows it
 #   ROOTFS_LABEL=archpearl         F2FS label / fstab root label
-#   ROOTFS_USER=mobian             default login account (empty: do not create)
+#   ROOTFS_USER=root               default login account (empty: do not create; root: UID 0)
 #   ROOTFS_PASSWORD=1234           default login password (chpasswd-style SHA-512)
 #   ROOTFS_HOSTNAME=pearl
 #   ROOTFS_FIRMWARE=/path/to/fw    optional vendor firmware tree copied to /lib/firmware
@@ -22,7 +22,7 @@ RAW="$WORK/rootfs.f2fs.img"
 ROOTFS_VARIANT="${ROOTFS_VARIANT:-arch-minimal}"
 ROOTFS_SIZE="${ROOTFS_SIZE:-}"
 ROOTFS_LABEL="${ROOTFS_LABEL:-archpearl}"
-ROOTFS_USER="${ROOTFS_USER-mobian}"
+ROOTFS_USER="${ROOTFS_USER-root}"
 ROOTFS_PASSWORD="${ROOTFS_PASSWORD:-1234}"
 ROOTFS_HOSTNAME="${ROOTFS_HOSTNAME:-pearl}"
 ROOTFS_FIRMWARE="${ROOTFS_FIRMWARE:-}"
@@ -152,8 +152,21 @@ ln -s ../../../etc/machine-id "$ROOTFS_DIR/var/lib/dbus/machine-id"
 
 if [ -n "$ROOTFS_USER" ]; then
   HASH="$(openssl passwd -6 "$ROOTFS_PASSWORD")"
-  python3 "$ROOT/scripts/rootfs-accounts.py" "$ROOTFS_DIR" "$ROOTFS_USER" "$HASH" 1000 \
+  if [ "$ROOTFS_USER" = root ]; then ACCOUNT_UID=0; else ACCOUNT_UID=1000; fi
+  python3 "$ROOT/scripts/rootfs-accounts.py" "$ROOTFS_DIR" "$ROOTFS_USER" "$HASH" "$ACCOUNT_UID" \
     || die "cannot create rootfs account"
+fi
+
+# Root-only builds must be able to log in over SSH. These values appear in a
+# first-sorted drop-in so they win over the base sshd_config defaults.
+if [ "$ROOTFS_USER" = root ]; then
+  install -d "$ROOTFS_DIR/etc/ssh/sshd_config.d"
+  cat > "$ROOTFS_DIR/etc/ssh/sshd_config.d/00-pearl-root.conf" <<'EOF'
+PermitRootLogin yes
+PasswordAuthentication yes
+AllowUsers root
+EOF
+  chmod 0644 "$ROOTFS_DIR/etc/ssh/sshd_config.d/00-pearl-root.conf"
 fi
 
 # Use the same static helper as early boot. Standalone repacks can extract

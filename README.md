@@ -159,7 +159,7 @@ Droidspaces Arch rootfs (默认 Arch-Minimal-Kernel-5.10-and-up，按 rootfs.jso
 ```
 
 - Workflow 的 `rootfs` 可选 `arch-minimal`（默认）、`arch-base`、`arch-bspwm`、`none`。`rootfs_size` 设置初始镜像大小，默认 `8G`，无需按手机容量调整。
-- 默认创建 `mobian` 用户（UID/GID 1000，密码 `1234`，加入 wheel/audio/video/input/render/tty/aid_*，可用 sudo），root 锁定；可通过本地环境变量 `ROOTFS_USER`、`ROOTFS_PASSWORD` 覆盖（`ROOTFS_USER=` 空值跳过创建）。
+- 默认只创建 `root` 用户（UID/GID 0，密码 `1234`，home `/root`，SSH 允许 root 密码登录），不再创建 `mobian`。可通过本地环境变量 `ROOTFS_USER`、`ROOTFS_PASSWORD` 覆盖（`ROOTFS_USER=` 空值跳过创建）；其他用户名仍按 UID 1000 的普通账户创建。
 - rootfs 使用 F2FS，label `archpearl`，fstab 以 `LABEL=archpearl / f2fs defaults,noatime,errors=remount-ro` 挂载；首启 `mt6895-firstboot.service` 只生成新的 machine-id / SSH host key。
 - **首次启动自动扩容**。配套 initramfs 在第一次挂载 userdata 前执行 `resize.f2fs`，把卷标为 `archpearl` 的根文件系统扩到该分区的可用容量。扩满后再开机会跳过这一步。首次扩容期间请保持供电。若本地自定义卷标，自动扩容会跳过该卷。
 - 默认不内置厂商固件（Droidspaces rootfs 不含）；启动时官方 Xaga initramfs 会把自带固件和 nvdata 里的 WIFI/BT 数据复制进 rootfs。本地需要预置固件时可用 `ROOTFS_FIRMWARE=/path`。

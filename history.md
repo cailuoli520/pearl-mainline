@@ -266,3 +266,8 @@ pearl-boot-vendor-7.2.10-904c3ce0833d.zip
 - workflow 增加 `actions/cache@v4.3.0`，缓存 `${{ runner.temp }}/ccache`（上限 2 GB），key 为 `ccache-Linux-<run_id>`，`restore-keys` 恢复最近一次缓存。
 - `scripts/build-kernel.sh` 检测到 `ccache` 时用 `ccache clang` / `ccache clang++` 构建内核；未安装时仍直接调用 `clang`。设置 `CCACHE_COMPILERCHECK=content`，Clang 更新后自动失效旧对象。
 - `build-info.txt` 记录实际使用的 ccache 版本。
+
+## 十六、2026-12-25：默认只启用 root 账户
+
+- 用户要求只开启 root 登录、不再使用 mobian，密码 `1234`。`scripts/pack-rootfs.sh` 的 `ROOTFS_USER` 默认值由 `mobian` 改为 `root`，按 UID/GID 0、home `/root` 写入；`scripts/rootfs-accounts.py` 对 root 使用 `/root`。
+- 默认 rootfs 在 `/etc/ssh/sshd_config.d/00-pearl-root.conf` 设置 `PermitRootLogin yes`、`PasswordAuthentication yes`、`AllowUsers root`。
